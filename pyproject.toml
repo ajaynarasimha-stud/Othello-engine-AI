@@ -1,0 +1,11 @@
+[project]
+name = "othello-engine-python"
+version = "1.0.0"
+description = "Educational Othello (Reversi) rules engine, 4 classical search algorithms (Greedy, Minimax, Alpha-Beta Pruning, ProbCut), and interactive web UI in pure Python."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Othello Game Engine &amp; Classical AI Lab (Python)</title>
+    <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">
+        <div class="brand-discs" aria-hidden="true">
+            <span class="mini-disc black"></span>
+            <span class="mini-disc white"></span>
+        </div>
+        <div>
+            <h1>Othello Game Engine &amp; Classical AI Lab (Python)</h1>
+            <p class="subtitle">Official WOF Rules Engine &bull; Greedy, Minimax, Alpha-Beta Pruning &amp; ProbCut &bull; Array &amp; 64-Bit Bitboard</p>
+        </div>
+    </div>
+    <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="play" role="tab" aria-selected="true">Play Arena</button>
+        <button class="tab-btn" data-tab="dev" role="tab" aria-selected="false">Developer &amp; Testing Workbench</button>
+        <button class="tab-btn" data-tab="guide" role="tab" aria-selected="false">Algorithms &amp; Official Rules</button>
+    </nav>
+</header>
+
+<main class="container">
+    <!-- ==================== TAB 1: PLAY ARENA ==================== -->
+    <section id="tab-play" class="tab-panel active">
+        <div class="arena-grid">
+            <!-- Left Column: Controls & AI Configuration -->
+            <aside class="card control-panel">
+                <h2>Match Configuration</h2>
+
+                <div class="form-group">
+                    <label for="cfg-mode">Game Mode</label>
+                    <select id="cfg-mode">
+                        <option value="HUMAN_VS_AI">Human vs AI</option>
+                        <option value="LOCAL_TWO_PLAYER">Local 2-Player</option>
+                        <option value="AI_VS_AI">AI vs AI (Auto / Step)</option>
+                    </select>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="cfg-human-color">Human Side</label>
+                        <select id="cfg-human-color">
+                            <option value="BLACK">Black (1st)</option>
+                            <option value="WHITE">White (2nd)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cfg-rep">Engine Backend</label>
+                        <select id="cfg-rep">
+                            <option value="BITBOARD">Bitboard (2&times;64-bit)</option>
+                            <option value="ARRAY">Array (8&times;8 Grid)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="cfg-scoring">Scoring Mode (WOF Rules)</label>
+                    <select id="cfg-scoring">
+                        <option value="STANDARD_DISC_COUNT">Standard Disc Count (Black &minus; White)</option>
+                        <option value="WORLD_OTHELLO_CHAMPIONSHIP">WOF Championship (Empty Squares to Winner)</option>
+                    </select>
+                </div>
+
+                <hr class="divider">
+                <h3>White AI Opponent <span class="badge small" id="white-ai-badge">AI Active</span></h3>
+                <div class="form-group">
+                    <label for="white-algo">Algorithm</label>
+                    <select id="white-algo"></select>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="white-depth">Search Depth</label>
+                        <input id="white-depth" type="number" min="1" max="8" value="5">
+                    </div>
+                    <div class="form-group">
+                        <label for="white-margin">ProbCut Margin</label>
+                        <input id="white-margin" type="number" min="40" max="600" step="20" value="160">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="white-eval">Eval Profile</label>
+                    <select id="white-eval"></select>
+                </div>
+
+                <div id="black-ai-section">
+                    <hr class="divider">
+                    <h3>Black AI <span class="badge small" id="black-ai-badge">Human</span></h3>
+                    <div class="form-group">
+                        <label for="black-algo">Algorithm</label>
+                        <select id="black-algo"></select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="black-depth">Search Depth</label>
+                            <input id="black-depth" type="number" min="1" max="8" value="4">
+                        </div>
+                        <div class="form-group">
+                            <label for="black-margin">ProbCut Margin</label>
+                            <input id="black-margin" type="number" min="40" max="600" step="20" value="160">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="black-eval">Eval Profile</label>
+                        <select id="black-eval"></select>
+                    </div>
+                </div>
+
+                <div class="btn-stack">
+                    <button id="btn-apply-new" class="btn primary">Apply &amp; Start New Game</button>
+                    <div class="btn-row">
+                        <button id="btn-apply-live" class="btn secondary">Update Settings Live</button>
+                        <button id="btn-reset" class="btn secondary">Reset Board</button>
+                    </div>
+                    <div class="btn-row">
+                        <button id="btn-undo" class="btn secondary">Undo Ply</button>
+                        <button id="btn-ai-step" class="btn accent">Step AI Move</button>
+                    </div>
+                    <button id="btn-auto-aivsai" class="btn secondary hidden">Auto-Play AI vs AI</button>
+                </div>
+            </aside>
+
+            <!-- Center Column: Scoreboard, Disc Reserves, Board & History -->
+            <section class="board-column">
+                <div class="scoreboard">
+                    <div class="score-card black-card" id="card-black">
+                        <div class="score-header">
+                            <span class="disc-icon black"></span>
+                            <span>BLACK</span>
+                            <span class="turn-pill" id="turn-black">TO MOVE</span>
+                        </div>
+                        <div class="score-value" id="score-black">2</div>
+                        <div class="score-meta">
+                            Reserve: <strong id="res-black">30</strong>
+                            <span id="borrow-black" class="borrow-tag hidden"></span>
+                        </div>
+                    </div>
+
+                    <div class="score-center">
+                        <div class="diff-label">Score Diff (B&minus;W)</div>
+                        <div class="diff-value" id="score-diff">0</div>
+                        <div class="empty-label">Empty: <strong id="score-empty">60</strong></div>
+                        <div class="wof-preview" id="wof-preview">Raw: 2-2 | WOF: 2-2</div>
+                    </div>
+
+                    <div class="score-card white-card" id="card-white">
+                        <div class="score-header">
+                            <span class="disc-icon white"></span>
+                            <span>WHITE</span>
+                            <span class="turn-pill" id="turn-white">TO MOVE</span>
+                        </div>
+                        <div class="score-value" id="score-white">2</div>
+                        <div class="score-meta">
+                            Reserve: <strong id="res-white">30</strong>
+                            <span id="borrow-white" class="borrow-tag hidden"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="status-banner" id="status-banner">
+                    <span id="status-text">Black moves first. Select C4, D3, E6, or F5.</span>
+                    <button id="btn-pass" class="btn warning small hidden">Pass Turn (Forced)</button>
+                </div>
+
+                <div class="board-shell">
+                    <div id="play-board" class="othello-board" aria-label="Othello 8x8 Board"></div>
+                    <div class="board-legend">
+                        <span><span class="dot legal"></span> Legal move (hover to preview captures)</span>
+                        <span><span class="dot last"></span> Last move</span>
+                        <span><span class="dot flipped"></span> Flipped disc</span>
+                        <span id="hover-capture-info" class="mono"></span>
+                    </div>
+                </div>
+
+                <div class="card history-card">
+                    <div class="card-head">
+                        <h3>Game Record &amp; Replay</h3>
+                        <button id="btn-exit-replay" class="btn small secondary hidden">Return to Live Board</button>
+                    </div>
+                    <div id="move-history" class="move-history"></div>
+                </div>
+            </section>
+
+            <!-- Right Column: Live AI Telemetry & Strategic Breakdown -->
+            <aside class="card telemetry-panel">
+                <div class="card-head">
+                    <h2>AI Decision &amp; Telemetry</h2>
+                    <span id="strategy-class-badge" class="badge info">Ready</span>
+                </div>
+
+                <div class="honesty-note" id="honesty-note">
+                    Play a move or click Step AI Move to inspect how Greedy, Minimax, Alpha-Beta Pruning, or ProbCut evaluates this position.
+                </div>
+
+                <div class="metrics-grid">
+                    <div class="metric"><span>Selected Move</span><strong id="m-move">-</strong></div>
+                    <div class="metric"><span>Algorithm</span><strong id="m-algo">-</strong></div>
+                    <div class="metric"><span>Backend</span><strong id="m-backend">-</strong></div>
+                    <div class="metric"><span>Depth Reached</span><strong id="m-depth">-</strong></div>
+                    <div class="metric"><span>Nodes Explored</span><strong id="m-nodes">-</strong></div>
+                    <div class="metric"><span>Alpha-Beta Cutoffs</span><strong id="m-cutoffs">-</strong></div>
+                    <div class="metric"><span>ProbCut Prunes</span><strong id="m-probcut">-</strong></div>
+                    <div class="metric"><span>Legal Moves</span><strong id="m-legal">-</strong></div>
+                    <div class="metric"><span>Search Time</span><strong id="m-time">-</strong></div>
+                    <div class="metric"><span>Eval Score</span><strong id="m-eval">-</strong></div>
+                </div>
+
+                <div class="pv-box">
+                    <span class="pv-label">Principal Variation / Verdict:</span>
+                    <div id="m-pv" class="mono small-text">-</div>
+                </div>
+
+                <h3>Strategic Position Breakdown <span id="eval-phase-badge" class="badge small">Opening</span></h3>
+                <div id="eval-breakdown" class="breakdown-list"></div>
+
+                <h3>Candidate Move Evaluation</h3>
+                <div class="table-wrap compact">
+                    <table id="candidates-table">
+                        <thead>
+                        <tr><th>Move</th><th>Score</th><th>Flips</th><th>Strategic Note</th></tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </aside>
+        </div>
+    </section>
+
+    <!-- ==================== TAB 2: DEVELOPER & TESTING WORKBENCH ==================== -->
+    <section id="tab-dev" class="tab-panel">
+        <div class="dev-grid">
+            <!-- Left: Scenarios & Board Editor -->
+            <div class="card">
+                <h2>Scenario Presets &amp; Board Editor</h2>
+                <div class="form-group">
+                    <label for="dev-scenario-select">Canonical Rule &amp; AI Scenarios</label>
+                    <select id="dev-scenario-select"></select>
+                </div>
+                <div id="dev-scenario-box" class="scenario-info"></div>
+
+                <div class="editor-toolbar">
+                    <span class="label-inline">Paint Brush:</span>
+                    <button class="brush-btn active" data-brush="B">Black (B)</button>
+                    <button class="brush-btn" data-brush="W">White (W)</button>
+                    <button class="brush-btn" data-brush=".">Empty (.)</button>
+                    <button class="brush-btn" data-brush="TEST">Inspect Square</button>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="dev-side">Side To Move</label>
+                        <select id="dev-side">
+                            <option value="BLACK">BLACK</option>
+                            <option value="WHITE">WHITE</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="dev-test-square">Test Square (e.g. B1)</label>
+                        <input id="dev-test-square" type="text" maxlength="2" placeholder="C4">
+                    </div>
+                </div>
+
+                <div id="dev-board" class="othello-board dev-board"></div>
+
+                <div class="form-group">
+                    <label for="dev-compact">64-Char Board State (<code>.</code> / <code>B</code> / <code>W</code>)</label>
+                    <input id="dev-compact" type="text" class="mono small-text">
+                </div>
+
+                <div class="btn-row">
+                    <button id="btn-dev-inspect" class="btn primary">Inspect Rules &amp; Bitboards</button>
+                    <button id="btn-dev-load-live" class="btn accent">Send to Play Arena</button>
+                </div>
+                <div class="btn-row three-btn" style="margin-top: 8px;">
+                    <button id="btn-dev-undo" class="btn warning" disabled>Undo Last Disk Edit</button>
+                    <button id="btn-dev-initial" class="btn secondary">Initial Board</button>
+                    <button id="btn-dev-clear" class="btn secondary">Empty Board</button>
+                </div>
+            </div>
+
+            <!-- Right: Algorithm Visualizer, Verifier, Fuzzer, 4-Algorithm Benchmark & AI Tournament -->
+            <div class="dev-right-stack">
+                <div class="card">
+                    <div class="card-head">
+                        <h3>Algorithm Demo &amp; Live Decision Visualizer</h3>
+                        <button id="btn-load-best-demo" class="btn secondary small">Load Best Demo Board for Algorithm</button>
+                    </div>
+                    <div class="demo-runner-controls">
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="demo-algo-select">Select Algorithm</label>
+                            <select id="demo-algo-select">
+                                <option value="greedy">1. Greedy (Immediate Flips, 1-Ply)</option>
+                                <option value="minimax">2. Minimax (Exhaustive Lookahead, No Pruning)</option>
+                                <option value="alpha_beta">3. Alpha-Beta Pruning (Exact Cutoffs)</option>
+                                <option value="probcut">4. ProbCut (Probabilistic Forward Pruning)</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0;">
+                            <label for="demo-depth">Search Depth</label>
+                            <input id="demo-depth" type="number" min="1" max="5" value="3">
+                        </div>
+                        <button id="btn-run-demo-algo" class="btn primary">Run &amp; Visualize</button>
+                        <button id="btn-compare-all-moves" class="btn accent">Compare All 4 Moves</button>
+                    </div>
+
+                    <div id="demo-hint-bar" class="muted-note" style="margin-top: 8px;"></div>
+                    <div id="demo-result-banner" class="diag-box hidden" style="margin-top: 10px;"></div>
+
+                    <!-- Dynamic SVG Search Tree -->
+                    <div id="demo-tree-wrap" class="tree-viz-box hidden">
+                        <div class="tree-legend">
+                            <span><i class="tl-dot pv"></i> Best Path (PV)</span>
+                            <span><i class="tl-dot eval"></i> Evaluated Node</span>
+                            <span><i class="tl-dot pruned"></i> &#9986; Alpha-Beta Pruned</span>
+                            <span><i class="tl-dot probcut"></i> &#9889; ProbCut Forward-Pruned</span>
+                            <span><i class="tl-dot term"></i> Terminal</span>
+                            <span><i class="tl-dot pass"></i> Forced PASS</span>
+                        </div>
+                        <div id="demo-tree-svg-scroll" class="tree-svg-scroll"></div>
+                        <div id="demo-tree-node-info" class="muted-note" style="margin-top: 6px;">Click any node in the tree to inspect its role (MAX/MIN), score, [alpha, beta] bounds, and pruning reason.</div>
+                    </div>
+
+                    <!-- Algorithm-Specific Interactive Visual Panel -->
+                    <div id="demo-specific-visual" style="margin-top: 10px;"></div>
+
+                    <!-- Compare All 4 Algorithms Moves Table -->
+                    <div id="demo-compare-wrap" class="table-wrap hidden" style="margin-top: 10px;">
+                        <table id="demo-compare-table">
+                            <thead>
+                            <tr>
+                                <th>#</th><th>Algorithm</th><th>Chosen Move</th><th>Flips</th>
+                                <th>Move Role</th><th>Nodes</th><th>AB Cutoffs</th><th>ProbCut Prunes</th>
+                                <th>Score</th><th>Time (ms)</th>
+                            </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h3>Rule Engine &amp; Bitboard Equivalence Inspector</h3>
+                        <span id="dev-eq-badge" class="badge">-</span>
+                    </div>
+                    <div id="dev-square-diag" class="diag-box hidden"></div>
+                    <div class="metrics-grid three-col">
+                        <div class="metric"><span>Legal Moves</span><strong id="dev-legal-count">-</strong></div>
+                        <div class="metric"><span>Must Pass / Game Over</span><strong id="dev-flags">-</strong></div>
+                        <div class="metric"><span>Array vs Bitboard</span><strong id="dev-timings">-</strong></div>
+                        <div class="metric"><span>Standard Result</span><strong id="dev-std-score">-</strong></div>
+                        <div class="metric"><span>WOF Result</span><strong id="dev-wof-score">-</strong></div>
+                        <div class="metric"><span>Game Phase</span><strong id="dev-phase">-</strong></div>
+                    </div>
+                    <div class="bitboard-hex-row mono small-text">
+                        <span>Black Int64: <strong id="dev-bb-black">-</strong></span>
+                        <span>White Int64: <strong id="dev-bb-white">-</strong></span>
+                    </div>
+                    <div id="dev-legal-list" class="legal-chips"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h3>Automated Random-Play Invariant Fuzzer</h3>
+                        <div class="inline-controls">
+                            <input id="fuzz-games" type="number" min="10" max="2000" value="200" style="width: 90px;">
+                            <button id="btn-run-fuzz" class="btn primary small">Run Invariant Fuzz</button>
+                        </div>
+                    </div>
+                    <div id="fuzz-output" class="muted-note">Click &ldquo;Run Invariant Fuzz&rdquo; to play full randomized games verifying every rule invariant and Array/Bitboard equivalence.</div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h3>4-Algorithm Benchmark Comparison (Current Dev Board)</h3>
+                        <div class="inline-controls">
+                            <label class="label-inline">Depth:</label>
+                            <input id="bench-depth" type="number" min="1" max="5" value="4" style="width: 65px;">
+                            <button id="btn-run-stages" class="btn primary small">Compare All 4 Algorithms</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table id="stage-bench-table">
+                            <thead>
+                            <tr>
+                                <th>#</th><th>Algorithm</th><th>Move</th><th>Depth</th>
+                                <th>Nodes</th><th>AB Cutoffs</th><th>ProbCut Prunes</th>
+                                <th>vs Minimax</th><th>vs Alpha-Beta</th><th>Time (ms)</th><th>NPS</th><th>Score</th>
+                            </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-head">
+                        <h3>AI vs AI Tournament &amp; Win-Rate Simulator</h3>
+                        <button id="btn-run-series" class="btn primary small">Run Tournament Series</button>
+                    </div>
+                    <div class="tournament-controls">
+                        <div>
+                            <label>AI Player A</label>
+                            <select id="tourn-a-algo"></select>
+                            <input id="tourn-a-depth" type="number" min="1" max="6" value="4" title="Depth">
+                        </div>
+                        <div>
+                            <label>AI Player B</label>
+                            <select id="tourn-b-algo"></select>
+                            <input id="tourn-b-depth" type="number" min="1" max="6" value="1" title="Depth">
+                        </div>
+                        <div>
+                            <label>Games / Random Open Plies</label>
+                            <div class="inline-controls">
+                                <input id="tourn-games" type="number" min="2" max="40" value="6" title="Games">
+                                <input id="tourn-open" type="number" min="0" max="6" value="2" title="Random Opening Plies">
+                            </div>
+                        </div>
+                    </div>
+                    <div id="tourn-summary" class="muted-note">Run a multi-game series (colors swapped halfway) to measure win rates, draw rates, average margins, and nodes/move.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ==================== TAB 3: ALGORITHMS & OFFICIAL RULES ==================== -->
+    <section id="tab-guide" class="tab-panel">
+        <div class="guide-grid">
+            <article class="card">
+                <h2>Official World Othello Federation (WOF) Rules Implemented</h2>
+                <ul class="guide-list">
+                    <li><strong>Equipment &amp; Setup:</strong> 8&times;8 board (A&ndash;H, 1&ndash;8), 64 reversible discs, 32 per player (30 in reserve after placing D4=W, E4=B, D5=B, E5=W). Black always plays first with initial legal moves C4, D3, E6, F5.</li>
+                    <li><strong>Reserve Exhaustion (WOF Rule 1.4):</strong> If a player runs out of their 30 reserve discs during play, they take discs as needed from the opponent&rsquo;s reserve so physical supply never prevents a legal move.</li>
+                    <li><strong>Outflanking &amp; No Cascading Flips:</strong> Placing on an empty square must trap 1+ contiguous opponent discs against an existing friendly disc along at least one of 8 directions, without jumping empty squares or friendly discs. All simultaneously bracketed discs flip; flipped discs never trigger secondary cascade captures.</li>
+                    <li><strong>Passing &amp; Early Termination:</strong> Passing is strictly forbidden when at least one legal move exists, and mandatory when zero exist. If the opponent moves and creates a new outflank, the passed player resumes normal turns. When neither player has a legal move (full board, wipeout, or deadlock), the game ends immediately.</li>
+                    <li><strong>Standard vs WOF Championship Scoring:</strong> Standard scoring reports raw <code>blackCount - whiteCount</code>. Optional WOF Championship scoring awards remaining empty squares to the winner (wipeouts become <code>64-0</code>, draws are recorded as <code>32-32</code>).</li>
+                </ul>
+            </article>
+
+            <article class="card">
+                <h2>The 4 AI Algorithms (Beginner-Friendly Guide)</h2>
+                <div class="honesty-callout">
+                    <strong>Why 4 Algorithms?</strong> They tell a complete story from simplest to smartest:
+                    <strong>Greedy</strong> (fast but short-sighted) &rarr;
+                    <strong>Minimax</strong> (smart lookahead, but too slow on big trees) &rarr;
+                    <strong>Alpha-Beta Pruning</strong> (exact same answer as Minimax, skipping useless branches) &rarr;
+                    <strong>ProbCut</strong> (forward-prunes unlikely deep branches using fast shallow previews so we can search even deeper).
+                </div>
+                <ol class="guide-list">
+                    <li><strong>1. Greedy (1-Ply Immediate Flips):</strong> Looks at every legal move and picks whichever flips the most discs right now. <em>Solves:</em> instant decisions when immediate gain is safe. <em>Fails:</em> falls into corner/X-square traps because it ignores the opponent&rsquo;s reply.</li>
+                    <li><strong>2. Minimax (Exhaustive Lookahead):</strong> Simulates N moves ahead assuming you (<strong>MAX</strong>) pick the highest score and your opponent (<strong>MIN</strong>) picks the lowest score for you. <em>Solves:</em> avoiding traps, sacrificing short-term flips for corners, and exploiting forced passes. <em>Fails:</em> explores every branch (exponentially slow as depth grows).</li>
+                    <li><strong>3. Alpha-Beta Pruning (Exact Cutoff Search):</strong> Tracks the best guaranteed score for MAX (<code>alpha</code>) and MIN (<code>beta</code>). Whenever a branch proves worse than an option already guaranteed (<code>alpha &ge; beta</code>), it stops searching that branch immediately. <em>Solves:</em> gives the <strong>100% identical move and score as Minimax</strong> while skipping 70%&ndash;90%+ of nodes.</li>
+                    <li><strong>4. ProbCut (Probabilistic Forward Pruning):</strong> Invented for Othello by Michael Buro (1995). Before doing an expensive deep search on a branch, it runs a cheap 1- or 2-ply shallow Alpha-Beta preview. If the shallow score already beats <code>beta + margin</code> or falls below <code>alpha - margin</code>, it prunes the deep branch right away. <em>Solves:</em> cuts another 40%&ndash;80% of nodes beyond Alpha-Beta to enable deeper search, trading a small chance of shallow misprediction for speed.</li>
+                </ol>
+            </article>
+        </div>
+    </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
